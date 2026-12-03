@@ -1,24 +1,24 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="UTF-8"/><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="CP ESSAI">
-<meta name="theme-color" content="#ea580c">
+<meta name="apple-mobile-web-app-title" content="CardioPlanning">
+<meta name="theme-color" content="#3AC4A4">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>CardioPlanning ESSAI — version d'essai</title>
+<title>CardioPlanning — CHL &amp; CHB</title>
 <link rel="icon" href="icon-32.png"/>
 <link rel="apple-touch-icon" href="icon-180.png"/>
 <link rel="manifest" href="manifest.json"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
-<meta name="apple-mobile-web-app-title" content="CP ESSAI"/>
-<meta name="theme-color" content="#ea580c"/>
-<style>body{margin:0;background:#f1f5f9}#loading{display:flex;align-items:center;justify-content:center;height:100vh;font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#ea580c;color:#fff;font-size:20px;letter-spacing:.01em}tr{max-height:28px}@media (min-width: 1100px){ body{ zoom: 1.12; } }
+<meta name="apple-mobile-web-app-title" content="CardioPlanning"/>
+<meta name="theme-color" content="#3AC4A4"/>
+<style>body{margin:0;background:#f1f5f9}#loading{display:flex;align-items:center;justify-content:center;height:100vh;font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#3AC4A4;color:#fff;font-size:20px;letter-spacing:.01em}tr{max-height:28px}@media (min-width: 1100px){ body{ zoom: 1.12; } }
 /* v10.143 : sur iPhone, Safari zoome la page dès qu'on touche un champ dont le texte fait moins de 16 px, et ne revient
    pas en arrière. Sur téléphone, tous les champs passent donc à 16 px (les styles en ligne sont à 13 px : !important les dépasse). */
 @media (max-width: 760px){ input, textarea, select { font-size: 16px !important; } }
 </style>
 </head><body>
-<div id="root"><div id="loading">&#9829; CardioPlanning — VERSION D'ESSAI</div></div>
+<div id="root"><div id="loading">&#9829; CardioPlanning</div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
@@ -28,12 +28,9 @@
 <script>
 /* v10.211 : clé PUBLIQUE d'envoi des notifications (Firebase → Paramètres du projet → Cloud Messaging → Web Push certificates).
    Vide = notifications non configurées : le bouton 🔔 le dit et ne fait rien. */
-/* v10.266 : VERSION D'ESSAI — drapeau lu par le script (cahiers -essai, comptes @essai, bandeau orange) */
-window.CP_ESSAI=true;
 window.PUSH_VAPID="BF-fxgtq9n1kwk1WJ3zrdpnKOkMQLPTEBnI3ucKM5ttk4hpn9RsKmT6MkhBuKojtzfrYTqMKc8xlSWvutO1vF4w";
 firebase.initializeApp({apiKey:"AIzaSyCTyQVUAvsZta9RISMBmqmRKOlqFHoa4wI",authDomain:"planning-cardio-chl-et-chb.firebaseapp.com",projectId:"planning-cardio-chl-et-chb",storageBucket:"planning-cardio-chl-et-chb.firebasestorage.app",messagingSenderId:"628915396436",appId:"1:628915396436:web:30f0e67a527d89b58a32c1"});
-firebase.initializeApp(firebase.app().options,"essai");   /* v10.283 : liaison propre à l'essai */
-const _db=firebase.app("essai").firestore();window.firebaseDB=_db;
+const _db=firebase.firestore();window.firebaseDB=_db;
 try{_db.enablePersistence().catch(function(){});}catch(e){} /* v9.10 : cache local des données (mode hors ligne) ; v10.273 : plus de partage entre onglets (synchronizeTabs) — chaque onglet parle au serveur pour lui-même, avec son propre compte ; seul le premier onglet garde la mémoire hors ligne */
 if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}
 window.firebaseDoc=function(db,col,id){return db.collection(col).doc(id);};
@@ -49,7 +46,7 @@ window.firebaseUpdatePaths=function(ref,pairs){
   return ref.update.apply(ref,args);
 };
 /* v10.211 : notifications sur l'appareil — jeton FCM via le service worker sw.js ; collection « push », un document par appareil */
-window.pushDB=function(){return _db.collection("push-essai");};
+window.pushDB=function(){return _db.collection("push");};
 window.pushGetToken=function(vapid){
   if(!firebase.messaging||!firebase.messaging.isSupported||!firebase.messaging.isSupported())return Promise.reject(new Error("navigateur non pris en charge"));
   return navigator.serviceWorker.ready.then(function(reg){return firebase.messaging().getToken({vapidKey:vapid,serviceWorkerRegistration:reg});});
@@ -63,7 +60,7 @@ window.pushDelToken=function(){try{return firebase.messaging().deleteToken();}ca
    cochée ; pret() rend le compte que Google a rouvert au chargement (ou null). */
 window.cpAuth=(function(){
   var app2=null;
-  function A(){return firebase.app("essai").auth();}   /* v10.283 : liaison essai */
+  function A(){return firebase.auth();}
   function A2(){if(!app2)app2=firebase.initializeApp(firebase.app().options,"cp-comptes");return app2.auth();}
   function fiche(u){return u?{uid:u.uid,nom:u.displayName||"",email:u.email||""}:null;}
   return {
@@ -1358,7 +1355,7 @@ const JOURSC = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
 const JOURSL = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
 const SLOTL = { M: "Matin", AM: "Après-midi", N: "Nuit", JOUR: "Journée" };
 const SLOTS = { M: "M", AM: "AM", N: "N", JOUR: "J" };
-const APP_VERSION = "v10.306 — 03/12/2026";
+const APP_VERSION = "v10.307 — 03/12/2026";
 const BATT = { set: null, pret: false };
 function Battement() { const s = useState(0); BATT.set = s[1]; return null; }
 function viderEffets() {
@@ -5837,8 +5834,10 @@ function TourTab({ isVac = null, noNav = false, specColors = null, tourMins, tou
             toast(m.init + " évite l'unité " + unit + " la semaine du " + w.label + " (garde alternée) — posé quand même.", "warn");
         setTourMed(p => { const cur = Object.assign({}, (p[w.key] || { HC: [], USIC: [] })); cur[unit] = [...(cur[unit] || []), m.id]; return Object.assign(Object.assign({}, p), { [w.key]: cur }); });
         clearWeekActivities([{ medId: m.id, weekKey: w.key }]);
+        const curN = Object.assign({}, (tourMed[w.key] || { HC: [], USIC: [] }));
+        curN[unit] = [...(curN[unit] || []), m.id];
         if (unit === "USIC" && m.partTime)
-            setTimeout(() => applyTPForWeek(m.id, w.key), 60);
+            setTimeout(() => applyTPForWeek(m.id, w.key, { [w.key]: curN }), 60);
     };
     const tourRetire = (m, w, unit) => {
         if (!wChk(w.key))
@@ -5862,8 +5861,11 @@ function TourTab({ isVac = null, noNav = false, specColors = null, tourMins, tou
         setTourMed(p => { const cur = Object.assign({}, (p[w.key] || { HC: [], USIC: [] })); cur[from] = (cur[from] || []).filter(x => x !== m.id); cur[to] = [...(cur[to] || []), m.id]; return Object.assign(Object.assign({}, p), { [w.key]: cur }); });
         if (from === "USIC" && m.partTime)
             cleanTPForWeek(m.id, w.key);
+        const curN = Object.assign({}, (tourMed[w.key] || { HC: [], USIC: [] }));
+        curN[from] = (curN[from] || []).filter(x => x !== m.id);
+        curN[to] = [...(curN[to] || []), m.id];
         if (to === "USIC" && m.partTime)
-            setTimeout(() => applyTPForWeek(m.id, w.key), 60);
+            setTimeout(() => applyTPForWeek(m.id, w.key, { [w.key]: curN }), 60);
     };
     const wLock = (wk) => !!vRef && vSemBloque(vRef, wk);
     const wChk = (wk) => { if (!vRef)
@@ -6905,7 +6907,7 @@ function TourTab({ isVac = null, noNav = false, specColors = null, tourMins, tou
                             (byMed[mid] = byMed[mid] || []).push(w.key);
                     });
                 });
-                Object.keys(byMed).forEach(mid => applyTPForWeek(parseInt(mid), byMed[mid]));
+                Object.keys(byMed).forEach(mid => applyTPForWeek(parseInt(mid), byMed[mid], best.assign));
             }, 80);
             return n;
         });
@@ -14909,13 +14911,14 @@ function CardioPlanning() {
                 allDates.push([dt.getFullYear(), dt.getMonth(), dt.getDate()]);
             }
         });
-        const derogSnap = tourDerog || {};
-        setTourDerog(p => {
+        const derogSnap = tourDerogRef.current || tourDerog || {};
+        const fD = p => {
             const n = Object.assign({}, p);
             allDates.forEach(([dy, dm3, dd]) => { delete n[dKey(dy, dm3, dd)]; });
             return n;
-        });
-        setPlan(p => {
+        };
+        setTourDerog(fD);
+        const fP = p => {
             let next = Object.assign({}, p);
             allDates.forEach(([dy, dm3, dd]) => {
                 ["M", "AM"].forEach(sl => {
@@ -14949,7 +14952,10 @@ function CardioPlanning() {
                 });
             });
             return next;
-        });
+        };
+        setPlan(fP);
+        planRef.current = fP(planRef.current || {});
+        tourDerogRef.current = fD(tourDerogRef.current || {});
     }, [tourDerog]);
     const clearWeekActivities = useCallback((pairs) => {
         const PROT2 = ["ABSENCE", "GARDE", "REPOS_GARDE", "FORM", "FORMATION"];
@@ -15053,7 +15059,7 @@ function CardioPlanning() {
         setTimeout(() => { if (garde.length)
             toast(garde.length + (garde.length > 1 ? " cases manuelles conservées" : " case manuelle conservée") + " (retour du planning type)", "info", { n: garde.length, cells: garde }); }, 0);
     }, [medecins, planningType, tourPtOte]);
-    const applyTPForWeek = useCallback((medId, weekKeyOrList) => {
+    const applyTPForWeek = useCallback((medId, weekKeyOrList, tourNeuf) => {
         const med = medecins.find(m => m.id === medId);
         if (!med || !med.partTime)
             return;
@@ -15084,7 +15090,7 @@ function CardioPlanning() {
                 const dk2 = dKey(dy, dm3, dd);
                 newDerog[dk2] = medId;
                 ["M", "AM"].forEach(sl => { planPatch[sk(dy, dm3, dd, sl)] = planPatch[sk(dy, dm3, dd, sl)] || {}; planPatch[sk(dy, dm3, dd, sl)][medId] = { acteId: "TP", salle: null, pt: 1 }; });
-                const wmW = tourC[weekKey] || { HC: [], USIC: [] };
+                const wmW = (tourNeuf && tourNeuf[weekKey]) || tourC[weekKey] || { HC: [], USIC: [] };
                 const busyIds = [...(wmW.HC || []), ...(wmW.USIC || [])];
                 const dejaLa = juniors.find(j => ["M", "AM"].every(sl => { const e = cellEs((planC[sk(dy, dm3, dd, sl)] || {})[j.id]).find(x => x && x.acteId === "TOUR_USIC"); return e && String(e.tpDe) === String(medId); }));
                 if (dejaLa) {
@@ -15145,7 +15151,8 @@ function CardioPlanning() {
             dks.push(dKey(dy, dm3, dd));
             ["M", "AM"].forEach(sl => sks.push(sk(dy, dm3, dd, sl)));
         });
-        setTourDerog(p => {
+        const derAvant = tourDerogRef.current || {};
+        const fD = p => {
             const n = Object.assign({}, p);
             dks.forEach(dk2 => { if (n[dk2] && n[dk2][medId]) {
                 const o = Object.assign({}, n[dk2]);
@@ -15156,8 +15163,9 @@ function CardioPlanning() {
                     n[dk2] = o;
             } });
             return n;
-        });
-        setPlan(p => {
+        };
+        setTourDerog(fD);
+        const fP = p => {
             let next = Object.assign({}, p);
             sks.forEach(k => {
                 if (!next[k])
@@ -15172,7 +15180,7 @@ function CardioPlanning() {
                         delete dm2[medId];
                     ch = true;
                 }
-                const dkS = k.split("|")[0], derS = Object.keys((tourDerogRef.current || {})[dkS] || {});
+                const dkS = k.split("|")[0], derS = Object.keys(derAvant[dkS] || {});
                 Object.keys(dm2).forEach(mid => {
                     const e = cellEs(dm2[mid]).find(x => x && x.acteId === "TOUR_USIC");
                     if (!e)
@@ -15191,7 +15199,10 @@ function CardioPlanning() {
                     next[k] = dm2;
             });
             return next;
-        });
+        };
+        setPlan(fP);
+        planRef.current = fP(planRef.current || {});
+        tourDerogRef.current = fD(tourDerogRef.current || {});
     }, [medecins]);
     const saveToFirebase = useCallback(async (data) => {
         if (!PLANNING_DOC || !setDoc)
