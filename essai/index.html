@@ -1358,7 +1358,7 @@ const JOURSC = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
 const JOURSL = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
 const SLOTL = { M: "Matin", AM: "Après-midi", N: "Nuit", JOUR: "Journée" };
 const SLOTS = { M: "M", AM: "AM", N: "N", JOUR: "J" };
-const APP_VERSION = "v10.304 — 25/11/2026";
+const APP_VERSION = "v10.305 — 03/12/2026";
 const BATT = { set: null, pret: false };
 function Battement() { const s = useState(0); BATT.set = s[1]; return null; }
 function viderEffets() {
@@ -6154,6 +6154,7 @@ function TourTab({ isVac = null, noNav = false, specColors = null, tourMins, tou
     const totalSlots = weeksT.length * 4;
     const activeMeds = tourMeds.filter(m => !cfgExcl[m.id]);
     const nominalW = activeMeds.length > 0 ? Math.ceil(totalSlots / activeMeds.length) : 0;
+    const totalCfg = activeMeds.reduce((a, m) => a + (cfgWeeks[m.id] || 0), 0);
     const recalcWeeks = (excl) => {
         const act = tourMeds.filter(m => !excl[m.id]);
         const nom = act.length > 0 ? Math.ceil(totalSlots / act.length) : 0;
@@ -6163,7 +6164,11 @@ function TourTab({ isVac = null, noNav = false, specColors = null, tourMins, tou
     };
     const openAutoModal = () => {
         if (savedCfg) {
-            setCfgWeeks(savedCfg.weeks || {});
+            const wS = Object.assign({}, (savedCfg.weeks || {})), exS = savedCfg.excl || {};
+            const actS = tourMeds.filter(m => !exS[m.id]), nomS = actS.length > 0 ? Math.ceil(totalSlots / actS.length) : 0;
+            tourMeds.forEach(m => { if (wS[m.id] === undefined)
+                wS[m.id] = exS[m.id] ? 0 : nomS; });
+            setCfgWeeks(wS);
             setCfgExcl(savedCfg.excl || {});
             setCfgPref2HC(savedCfg.p2hc || {});
             setCfgPref2USIC(savedCfg.p2usic || {});
@@ -7698,10 +7703,11 @@ function TourTab({ isVac = null, noNav = false, specColors = null, tourMins, tou
                         })))),
                 React.createElement("div", { style: { marginTop: 6, fontSize: 11, color: "var(--txt3)" } },
                     "Total configur\u00E9: ",
-                    React.createElement("b", { style: { color: "var(--txt)" } }, Object.values(cfgWeeks).reduce((a, b) => a + b, 0)),
+                    React.createElement("b", { style: { color: "var(--txt)" } }, totalCfg),
                     " / ",
                     totalSlots,
-                    " cr\u00E9neaux"),
+                    " cr\u00E9neaux",
+                    totalCfg !== totalSlots && React.createElement("span", { style: { color: "#f59e0b", fontWeight: 700 } }, totalCfg < totalSlots ? " — il manque " + (totalSlots - totalCfg) + " semaine" + (totalSlots - totalCfg > 1 ? "s" : "") + " (des créneaux resteront vides)" : " — " + (totalCfg - totalSlots) + " semaine" + (totalCfg - totalSlots > 1 ? "s" : "") + " de trop")),
                 React.createElement("div", { style: { display: "flex", gap: 8, marginTop: 12 } },
                     React.createElement("button", { onClick: runAutoRepartition, style: { flex: 1, padding: "9px", borderRadius: 8, border: "none", background: "#1d4ed8", color: "#fff", fontWeight: 800, fontSize: 13, cursor: "pointer" } }, "\uD83D\uDE80 Lancer la r\u00E9partition"),
                     React.createElement("button", { onClick: closeAutoModal, style: { padding: "9px 16px", borderRadius: 8, border: "1px solid var(--border)", background: "var(--bg2)", color: "var(--txt2)", fontWeight: 700, fontSize: 13, cursor: "pointer" } }, "Fermer (enregistre la config)")))))));
@@ -10573,6 +10579,14 @@ function djActuelCouvre(m, jours) {
     var a = jours[0], z = jours[jours.length - 1];
     var d1 = dKey(a.y, a.m, a.d), d2 = dKey(z.y, z.m, z.d);
     return !(s.fin < d1 || s.deb > d2);
+}
+function djPresentLe(m, iso) {
+    if (!djRole(m) || !iso)
+        return true;
+    const s = djSemsPour(iso, iso)[0];
+    if (!s)
+        return true;
+    return djPourvu(djTrouve(djBase(m), s));
 }
 function djAff(m, iso) {
     if (!djRole(m) || !iso)
@@ -15040,6 +15054,8 @@ function CardioPlanning() {
                 const busyIds = [...(wmW.HC || []), ...(wmW.USIC || [])];
                 const avail = juniors.filter(j => {
                     if (busyIds.includes(j.id))
+                        return false;
+                    if (!djPresentLe(j, dk2))
                         return false;
                     return !["M", "AM"].some(sl => cellHasAny((planC[sk(dy, dm3, dd, sl)] || {})[j.id], ABS_IDS.concat(["GARDE", "REPOS_GARDE"])));
                 });
@@ -20448,8 +20464,9 @@ header::-webkit-scrollbar { display: none; }
                 : (cellHasAny((plan[sk(y2, m2, d2, heldSlots[0] || "M")] || {})[medId], ["TOUR_HC"]) ? "HC" : "USIC");
             const busyC = [...(wmC.HC || []), ...(wmC.USIC || [])];
             const dkC = dKey(y2, m2, d2);
-            const spanChoices = (isTourWkS || heldSlots.length === 2) ? [["J", "Journée"], ["M", "Matin"], ["AM", "Après-midi"]]
+            const spanChoices0 = (isTourWkS || heldSlots.length === 2) ? [["J", "Journée"], ["M", "Matin"], ["AM", "Après-midi"]]
                 : heldSlots.map(sl => [sl, sl === "M" ? "Matin" : "Après-midi"]);
+            const spanChoices = spanChoices0.length ? spanChoices0 : [["J", "Journée"]];
             const spanSel = spanChoices.some(c => c[0] === daySwapSpan) ? daySwapSpan : spanChoices[0][0];
             const slots = spanSel === "J" ? ["M", "AM"] : [spanSel];
             const cands = medecins.filter(mc => mc.role === "medecin" && mc.tourMed && mc.id !== medId && !busyC.includes(mc.id)).map(mc => {
