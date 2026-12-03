@@ -1355,7 +1355,7 @@ const JOURSC = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
 const JOURSL = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
 const SLOTL = { M: "Matin", AM: "Après-midi", N: "Nuit", JOUR: "Journée" };
 const SLOTS = { M: "M", AM: "AM", N: "N", JOUR: "J" };
-const APP_VERSION = "v10.306 — 03/12/2026";
+const APP_VERSION = "v10.307 — 03/12/2026";
 const BATT = { set: null, pret: false };
 function Battement() { const s = useState(0); BATT.set = s[1]; return null; }
 function viderEffets() {
@@ -5834,8 +5834,10 @@ function TourTab({ isVac = null, noNav = false, specColors = null, tourMins, tou
             toast(m.init + " évite l'unité " + unit + " la semaine du " + w.label + " (garde alternée) — posé quand même.", "warn");
         setTourMed(p => { const cur = Object.assign({}, (p[w.key] || { HC: [], USIC: [] })); cur[unit] = [...(cur[unit] || []), m.id]; return Object.assign(Object.assign({}, p), { [w.key]: cur }); });
         clearWeekActivities([{ medId: m.id, weekKey: w.key }]);
+        const curN = Object.assign({}, (tourMed[w.key] || { HC: [], USIC: [] }));
+        curN[unit] = [...(curN[unit] || []), m.id];
         if (unit === "USIC" && m.partTime)
-            setTimeout(() => applyTPForWeek(m.id, w.key), 60);
+            setTimeout(() => applyTPForWeek(m.id, w.key, { [w.key]: curN }), 60);
     };
     const tourRetire = (m, w, unit) => {
         if (!wChk(w.key))
@@ -5859,8 +5861,11 @@ function TourTab({ isVac = null, noNav = false, specColors = null, tourMins, tou
         setTourMed(p => { const cur = Object.assign({}, (p[w.key] || { HC: [], USIC: [] })); cur[from] = (cur[from] || []).filter(x => x !== m.id); cur[to] = [...(cur[to] || []), m.id]; return Object.assign(Object.assign({}, p), { [w.key]: cur }); });
         if (from === "USIC" && m.partTime)
             cleanTPForWeek(m.id, w.key);
+        const curN = Object.assign({}, (tourMed[w.key] || { HC: [], USIC: [] }));
+        curN[from] = (curN[from] || []).filter(x => x !== m.id);
+        curN[to] = [...(curN[to] || []), m.id];
         if (to === "USIC" && m.partTime)
-            setTimeout(() => applyTPForWeek(m.id, w.key), 60);
+            setTimeout(() => applyTPForWeek(m.id, w.key, { [w.key]: curN }), 60);
     };
     const wLock = (wk) => !!vRef && vSemBloque(vRef, wk);
     const wChk = (wk) => { if (!vRef)
@@ -6902,7 +6907,7 @@ function TourTab({ isVac = null, noNav = false, specColors = null, tourMins, tou
                             (byMed[mid] = byMed[mid] || []).push(w.key);
                     });
                 });
-                Object.keys(byMed).forEach(mid => applyTPForWeek(parseInt(mid), byMed[mid]));
+                Object.keys(byMed).forEach(mid => applyTPForWeek(parseInt(mid), byMed[mid], best.assign));
             }, 80);
             return n;
         });
@@ -14906,13 +14911,14 @@ function CardioPlanning() {
                 allDates.push([dt.getFullYear(), dt.getMonth(), dt.getDate()]);
             }
         });
-        const derogSnap = tourDerog || {};
-        setTourDerog(p => {
+        const derogSnap = tourDerogRef.current || tourDerog || {};
+        const fD = p => {
             const n = Object.assign({}, p);
             allDates.forEach(([dy, dm3, dd]) => { delete n[dKey(dy, dm3, dd)]; });
             return n;
-        });
-        setPlan(p => {
+        };
+        setTourDerog(fD);
+        const fP = p => {
             let next = Object.assign({}, p);
             allDates.forEach(([dy, dm3, dd]) => {
                 ["M", "AM"].forEach(sl => {
@@ -14946,7 +14952,10 @@ function CardioPlanning() {
                 });
             });
             return next;
-        });
+        };
+        setPlan(fP);
+        planRef.current = fP(planRef.current || {});
+        tourDerogRef.current = fD(tourDerogRef.current || {});
     }, [tourDerog]);
     const clearWeekActivities = useCallback((pairs) => {
         const PROT2 = ["ABSENCE", "GARDE", "REPOS_GARDE", "FORM", "FORMATION"];
@@ -15050,7 +15059,7 @@ function CardioPlanning() {
         setTimeout(() => { if (garde.length)
             toast(garde.length + (garde.length > 1 ? " cases manuelles conservées" : " case manuelle conservée") + " (retour du planning type)", "info", { n: garde.length, cells: garde }); }, 0);
     }, [medecins, planningType, tourPtOte]);
-    const applyTPForWeek = useCallback((medId, weekKeyOrList) => {
+    const applyTPForWeek = useCallback((medId, weekKeyOrList, tourNeuf) => {
         const med = medecins.find(m => m.id === medId);
         if (!med || !med.partTime)
             return;
@@ -15081,7 +15090,7 @@ function CardioPlanning() {
                 const dk2 = dKey(dy, dm3, dd);
                 newDerog[dk2] = medId;
                 ["M", "AM"].forEach(sl => { planPatch[sk(dy, dm3, dd, sl)] = planPatch[sk(dy, dm3, dd, sl)] || {}; planPatch[sk(dy, dm3, dd, sl)][medId] = { acteId: "TP", salle: null, pt: 1 }; });
-                const wmW = tourC[weekKey] || { HC: [], USIC: [] };
+                const wmW = (tourNeuf && tourNeuf[weekKey]) || tourC[weekKey] || { HC: [], USIC: [] };
                 const busyIds = [...(wmW.HC || []), ...(wmW.USIC || [])];
                 const dejaLa = juniors.find(j => ["M", "AM"].every(sl => { const e = cellEs((planC[sk(dy, dm3, dd, sl)] || {})[j.id]).find(x => x && x.acteId === "TOUR_USIC"); return e && String(e.tpDe) === String(medId); }));
                 if (dejaLa) {
@@ -15142,7 +15151,8 @@ function CardioPlanning() {
             dks.push(dKey(dy, dm3, dd));
             ["M", "AM"].forEach(sl => sks.push(sk(dy, dm3, dd, sl)));
         });
-        setTourDerog(p => {
+        const derAvant = tourDerogRef.current || {};
+        const fD = p => {
             const n = Object.assign({}, p);
             dks.forEach(dk2 => { if (n[dk2] && n[dk2][medId]) {
                 const o = Object.assign({}, n[dk2]);
@@ -15153,8 +15163,9 @@ function CardioPlanning() {
                     n[dk2] = o;
             } });
             return n;
-        });
-        setPlan(p => {
+        };
+        setTourDerog(fD);
+        const fP = p => {
             let next = Object.assign({}, p);
             sks.forEach(k => {
                 if (!next[k])
@@ -15169,7 +15180,7 @@ function CardioPlanning() {
                         delete dm2[medId];
                     ch = true;
                 }
-                const dkS = k.split("|")[0], derS = Object.keys((tourDerogRef.current || {})[dkS] || {});
+                const dkS = k.split("|")[0], derS = Object.keys(derAvant[dkS] || {});
                 Object.keys(dm2).forEach(mid => {
                     const e = cellEs(dm2[mid]).find(x => x && x.acteId === "TOUR_USIC");
                     if (!e)
@@ -15188,7 +15199,10 @@ function CardioPlanning() {
                     next[k] = dm2;
             });
             return next;
-        });
+        };
+        setPlan(fP);
+        planRef.current = fP(planRef.current || {});
+        tourDerogRef.current = fD(tourDerogRef.current || {});
     }, [medecins]);
     const saveToFirebase = useCallback(async (data) => {
         if (!PLANNING_DOC || !setDoc)
