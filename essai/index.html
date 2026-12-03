@@ -1358,7 +1358,7 @@ const JOURSC = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
 const JOURSL = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
 const SLOTL = { M: "Matin", AM: "Après-midi", N: "Nuit", JOUR: "Journée" };
 const SLOTS = { M: "M", AM: "AM", N: "N", JOUR: "J" };
-const APP_VERSION = "v10.305 — 03/12/2026";
+const APP_VERSION = "v10.306 — 03/12/2026";
 const BATT = { set: null, pret: false };
 function Battement() { const s = useState(0); BATT.set = s[1]; return null; }
 function viderEffets() {
@@ -6084,7 +6084,9 @@ function TourTab({ isVac = null, noNav = false, specColors = null, tourMins, tou
                     const jr = medecins.find(m2 => String(m2.id) === String(mid));
                     if (!jr)
                         return;
-                    const tp = derogMeds.length > 0 ? medecins.find(m2 => String(m2.id) === String(derogMeds[0])) : null;
+                    const eT = cellEs(dm2[mid]).find(x => x && x.acteId === "TOUR_USIC") || {};
+                    const tpId = (eT.tpDe !== undefined && eT.tpDe !== null) ? eT.tpDe : (derogMeds.length === 1 ? derogMeds[0] : null);
+                    const tp = tpId !== null ? medecins.find(m2 => String(m2.id) === String(tpId)) : null;
                     infos.push({ jr, tp, y: dy, m: dm3, d: dd, txt: (jr ? jr.init : "?") + " remplace " + (tp ? tp.init : "?") + " (" + JOURS_TP[dt.getDay()] + " " + dd + " " + MOIS[dm3].slice(0, 4) + (MOIS[dm3].length > 4 ? "." : "") + ")" });
                 }
             });
@@ -6092,6 +6094,38 @@ function TourTab({ isVac = null, noNav = false, specColors = null, tourMins, tou
         return infos;
     };
     const weekTPInfo = (wk2) => weekTPList(wk2).map(x => x.txt);
+    const weekTPManque = (wk2) => {
+        const [wy2, wm2, wd2] = wk2.split("-").map(Number);
+        const out = [];
+        for (let i = 0; i < 5; i++) {
+            const dt = new Date(wy2, wm2, wd2 + i);
+            const dy = dt.getFullYear(), dm3 = dt.getMonth(), dd = dt.getDate();
+            const der = (tourDerog || {})[dKey(dy, dm3, dd)] || {};
+            const ids = Object.keys(der).filter(id => der[id] === true || (der[id] && der[id].M));
+            if (!ids.length)
+                continue;
+            const dm2 = (plan || {})[sk(dy, dm3, dd, "M")] || {};
+            const lies = {};
+            let sansLien = 0;
+            Object.keys(dm2).forEach(mid => {
+                if (!medecins.some(m2 => String(m2.id) === String(mid)))
+                    return;
+                const e = cellEs(dm2[mid]).find(x => x && (x.acteId === "TOUR_USIC" || x.acteId === "TOUR_HC"));
+                if (!e)
+                    return;
+                if (e.tpDe !== undefined && e.tpDe !== null)
+                    lies[String(e.tpDe)] = 1;
+                else
+                    sansLien++;
+            });
+            const manq = ids.filter(id => !lies[String(id)]);
+            if (manq.length > sansLien) {
+                const noms = manq.map(id => { const m2 = medecins.find(x => String(x.id) === String(id)); return m2 ? m2.init : "?"; });
+                out.push(noms.join(", ") + " (" + JOURS_TP[dt.getDay()] + " " + dd + "/" + (dm3 + 1) + ")");
+            }
+        }
+        return out;
+    };
     const medsPerT = djListePeriode(medecins, perDaysList(perT.startY, perT.startM));
     const tourMeds = medsPerT.filter(m => m.tourMed && !m._nonPourvu);
     const colMeds = medsPerT.filter(m => (m.tourMed && !m._nonPourvu) || (m.role === "medecin" && !m.tourMed && m.surSpec));
@@ -7330,7 +7364,7 @@ function TourTab({ isVac = null, noNav = false, specColors = null, tourMins, tou
             React.createElement("button", { onClick: () => setBinOpen(true), title: "Qui a tourn\u00E9 avec qui \u2014 semaines pass\u00E9es ensemble et semaines de bascule d'interne", style: { fontSize: 11, padding: "3px 12px", borderRadius: 6, border: "1px solid var(--border)", background: "var(--bg2)", color: "var(--txt2)", fontWeight: 700, cursor: "pointer" } }, "\uD83E\uDD1D Bin\u00F4mes")),
         edReel && lastReport && React.createElement("div", { style: { display: "flex", alignItems: "flex-start", gap: 8, padding: "8px 12px", marginBottom: 10, borderRadius: 8, border: "1px solid var(--border)", background: "var(--bg2)", fontSize: 11, color: "var(--txt2)" } },
             React.createElement("span", { style: { flexShrink: 0 } }, "\u2139\uFE0F"),
-            React.createElement(RapportTour, { txt: lastReport + (() => { const all = []; weeksT.forEach(w2 => weekTPInfo(w2.key).forEach(t3 => all.push(t3))); return all.length > 0 ? "\n• ✂ Remplacements TP : " + all.join(" · ") + "." : ""; })(), onEchange: isEdit ? appliquerEchange : null })),
+            React.createElement(RapportTour, { txt: lastReport + (() => { const all = []; weeksT.forEach(w2 => weekTPInfo(w2.key).forEach(t3 => all.push(t3))); const manq = []; weeksT.forEach(w2 => weekTPManque(w2.key).forEach(t3 => manq.push(t3))); return (all.length > 0 ? "\n• ✂ Remplacements TP : " + all.join(" · ") + "." : "") + (manq.length > 0 ? "\n• ⚠ Sans remplaçant propre (un junior ne remplace qu'une personne par jour) : " + manq.join(" · ") + "." : ""); })(), onEchange: isEdit ? appliquerEchange : null })),
         React.createElement("div", { ref: gridRef, "data-defil": tel ? "1" : undefined, style: Object.assign({ marginBottom: 14 }, (tel ? { overflow: "auto", maxHeight: "calc(100vh - 150px)", WebkitOverflowScrolling: "touch", borderRadius: 8 } : {})) },
             React.createElement("table", { style: { borderCollapse: "separate", borderSpacing: "4px 0", fontSize: 11 } },
                 React.createElement("thead", null,
@@ -15052,10 +15086,16 @@ function CardioPlanning() {
                 ["M", "AM"].forEach(sl => { planPatch[sk(dy, dm3, dd, sl)] = planPatch[sk(dy, dm3, dd, sl)] || {}; planPatch[sk(dy, dm3, dd, sl)][medId] = { acteId: "TP", salle: null, pt: 1 }; });
                 const wmW = tourC[weekKey] || { HC: [], USIC: [] };
                 const busyIds = [...(wmW.HC || []), ...(wmW.USIC || [])];
+                const dejaLa = juniors.find(j => ["M", "AM"].every(sl => { const e = cellEs((planC[sk(dy, dm3, dd, sl)] || {})[j.id]).find(x => x && x.acteId === "TOUR_USIC"); return e && String(e.tpDe) === String(medId); }));
+                if (dejaLa) {
+                    return;
+                }
                 const avail = juniors.filter(j => {
                     if (busyIds.includes(j.id))
                         return false;
                     if (!djPresentLe(j, dk2))
+                        return false;
+                    if (["M", "AM"].some(sl => cellHasAny((planC[sk(dy, dm3, dd, sl)] || {})[j.id], ["TOUR_USIC", "TOUR_HC"]) || cellHasAny(((planPatch[sk(dy, dm3, dd, sl)] || {})[j.id]), ["TOUR_USIC", "TOUR_HC"])))
                         return false;
                     return !["M", "AM"].some(sl => cellHasAny((planC[sk(dy, dm3, dd, sl)] || {})[j.id], ABS_IDS.concat(["GARDE", "REPOS_GARDE"])));
                 });
@@ -15064,7 +15104,7 @@ function CardioPlanning() {
                 const jr = shuffled[0];
                 if (jr) {
                     replCount[jr.id]++;
-                    ["M", "AM"].forEach(sl => { planPatch[sk(dy, dm3, dd, sl)] = planPatch[sk(dy, dm3, dd, sl)] || {}; planPatch[sk(dy, dm3, dd, sl)][jr.id] = { acteId: "TOUR_USIC", salle: null }; });
+                    ["M", "AM"].forEach(sl => { planPatch[sk(dy, dm3, dd, sl)] = planPatch[sk(dy, dm3, dd, sl)] || {}; planPatch[sk(dy, dm3, dd, sl)][jr.id] = { acteId: "TOUR_USIC", salle: null, tpDe: medId }; });
                     choices.push(jr.init + " remplace " + med.init + " (" + JOURSC[dt.getDay()] + " " + dd + " " + MOIS[dm3].slice(0, 4) + (MOIS[dm3].length > 4 ? "." : "") + ")");
                 }
                 else {
@@ -15077,6 +15117,11 @@ function CardioPlanning() {
             Object.keys(newDerog).forEach(dk2 => { n[dk2] = Object.assign(Object.assign({}, (n[dk2] || {})), { [newDerog[dk2]]: true }); });
             return n;
         });
+        {
+            const nx = Object.assign({}, planC);
+            Object.keys(planPatch).forEach(k => { nx[k] = Object.assign(Object.assign({}, (nx[k] || {})), planPatch[k]); });
+            planRef.current = nx;
+        }
         setPlan(p => {
             let next = Object.assign({}, p);
             Object.keys(planPatch).forEach(k => { next[k] = Object.assign(Object.assign({}, (next[k] || {})), planPatch[k]); });
@@ -15127,8 +15172,13 @@ function CardioPlanning() {
                         delete dm2[medId];
                     ch = true;
                 }
+                const dkS = k.split("|")[0], derS = Object.keys((tourDerogRef.current || {})[dkS] || {});
                 Object.keys(dm2).forEach(mid => {
-                    if (cellHasAny(dm2[mid], ["TOUR_USIC"])) {
+                    const e = cellEs(dm2[mid]).find(x => x && x.acteId === "TOUR_USIC");
+                    if (!e)
+                        return;
+                    const sien = e.tpDe !== undefined && e.tpDe !== null ? String(e.tpDe) === String(medId) : (derS.length <= 1);
+                    if (sien) {
                         const r = cellDrop(dm2[mid], ["TOUR_USIC"]);
                         if (r)
                             dm2[mid] = r;
@@ -15783,6 +15833,8 @@ function CardioPlanning() {
     intIdsRef.current = intIds;
     const tourMedRef = useRef(tourMed);
     tourMedRef.current = tourMed;
+    const tourDerogRef = useRef(tourDerog);
+    tourDerogRef.current = tourDerog;
     vRef.current = { deb: verrouJ, passe: isEdit && vUnlock, ed: isEdit, arch: perArchivee, clos: perClose, gel: gelOn };
     const vTRef = useRef(0);
     const vToast = useCallback((passe) => {
@@ -20455,6 +20507,7 @@ header::-webkit-scrollbar { display: none; }
                             } } }, "\u21A9 Restaurer cette sauvegarde")))));
         })(),
         modal === "daySwap" && mData && (() => {
+            var _a;
             const { medId, y: y2, m: m2, d: d2 } = mData;
             const med = djAff(medecins.find(m => m.id === medId), dKey(y2, m2, d2));
             const wkC = wKey(y2, m2, d2), wmC = tourMed[wkC] || { HC: [], USIC: [] };
@@ -20481,6 +20534,7 @@ header::-webkit-scrollbar { display: none; }
                 });
                 return { m: djAff(mc, dkC), blocked: blockedBy.length > 0, reason: blockedBy[0] || "" };
             });
+            const tpDeC = isTourWkS ? medId : ((_a = (cellEs((plan[sk(y2, m2, d2, heldSlots[0] || "M")] || {})[medId]).find(x => x && (x.acteId === "TOUR_USIC" || x.acteId === "TOUR_HC")) || {}).tpDe) !== null && _a !== void 0 ? _a : null);
             const doDaySwap = (replId) => {
                 const repl = djAff(medecins.find(m2 => m2.id === replId), dkC);
                 if (isTourWkS) {
@@ -20525,7 +20579,7 @@ header::-webkit-scrollbar { display: none; }
                         const k = sk(y2, m2, d2, sl);
                         if (!next[k])
                             next[k] = {};
-                        next[k] = Object.assign(Object.assign({}, next[k]), { [replId]: { acteId: "TOUR_" + unitC, salle: null } });
+                        next[k] = Object.assign(Object.assign({}, next[k]), { [replId]: { acteId: "TOUR_" + unitC, salle: null, tpDe: tpDeC } });
                     });
                     return next;
                 });
