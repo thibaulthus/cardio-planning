@@ -953,6 +953,49 @@ function profilLireDirect(cle) {
         return Promise.resolve(null);
     }
 }
+function bkListeDirecte(coll) {
+    try {
+        if (!cpteDispo() || !window.cpAuth.jeton || typeof fetch !== "function")
+            return Promise.resolve(null);
+        var pid = null;
+        try {
+            pid = window.firebase.app().options.projectId;
+        }
+        catch (e) { }
+        if (!pid)
+            return Promise.resolve(null);
+        var base = "https://firestore.googleapis.com/v1/projects/" + pid + "/databases/(default)/documents/" + encodeURIComponent(coll) + "?pageSize=300&mask.fieldPaths=_ts&mask.fieldPaths=_verArr&mask.fieldPaths=_verPrec";
+        var out = [], t0 = Date.now();
+        var page = function (jeton, suite, n) {
+            return cpteDelai(fetch(base + (suite ? "&pageToken=" + encodeURIComponent(suite) : ""), { headers: { Authorization: "Bearer " + jeton } }), 20000)
+                .then(function (r) { if (!r || !r.ok)
+                throw new Error("réponse " + (r ? r.status : "vide")); return r.json(); })
+                .then(function (j) {
+                ((j && j.documents) || []).forEach(function (d) {
+                    var id = String(d && d.name || "").split("/").pop();
+                    var f = (d && d.fields) || {};
+                    if (id)
+                        out.push({ id: id, ts: Number(fsValeur(f._ts)) || 0, ver: String(fsValeur(f._verArr) || ""), prec: String(fsValeur(f._verPrec) || "") });
+                });
+                if (j && j.nextPageToken && n < 20)
+                    return page(jeton, j.nextPageToken, n + 1);
+                try {
+                    bnNote("SAUVEGARDES", "liste : " + out.length + " (chemin direct)", { ms: Date.now() - t0 });
+                }
+                catch (x) { }
+                return out;
+            });
+        };
+        return cpteDelai(window.cpAuth.jeton()).then(function (t) { return page(t, null, 0); })
+            .catch(function (e) { try {
+            jlog("SAUVEGARDES", ["liste illisible par le chemin direct : " + String((e && (e.message || e.code)) || e).slice(0, 120)]);
+        }
+        catch (x) { } return null; });
+    }
+    catch (e) {
+        return Promise.resolve(null);
+    }
+}
 function profilVersQ(f, medecins, adminEnabled, intShow) {
     if (!f || f.parti === true)
         return null;
@@ -1580,7 +1623,7 @@ const JOURSC = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
 const JOURSL = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
 const SLOTL = { M: "Matin", AM: "Après-midi", N: "Nuit", JOUR: "Journée" };
 const SLOTS = { M: "M", AM: "AM", N: "N", JOUR: "J" };
-const APP_VERSION = "v10.312 — 09/12/2026";
+const APP_VERSION = "v10.313 — 09/12/2026";
 const BATT = { set: null, pret: false };
 function Battement() { const s = useState(0); BATT.set = s[1]; return null; }
 function viderEffets() {
@@ -14803,9 +14846,14 @@ function CardioPlanning() {
     const [bkOpen, setBkOpen] = useState("");
     const refreshBackupList = useCallback(async () => {
         try {
-            const snap = await window.firebaseDB.collection(COLL_BK).get();
-            const items = [];
-            snap.forEach(d => { const x = d.data() || {}; items.push({ id: d.id, ts: x._ts || 0, ver: x._verArr || "", prec: x._verPrec || "" }); });
+            let items = await bkListeDirecte(COLL_BK);
+            if (!items) {
+                if (typeof window.firebase !== "undefined")
+                    return [];
+                const snap = await window.firebaseDB.collection(COLL_BK).get();
+                items = [];
+                snap.forEach(d => { const x = d.data() || {}; items.push({ id: d.id, ts: x._ts || 0, ver: x._verArr || "", prec: x._verPrec || "" }); });
+            }
             items.sort((a, b) => b.ts - a.ts);
             setBackupList(items);
             return items;
