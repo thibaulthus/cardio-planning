@@ -1623,7 +1623,7 @@ const JOURSC = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
 const JOURSL = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
 const SLOTL = { M: "Matin", AM: "Après-midi", N: "Nuit", JOUR: "Journée" };
 const SLOTS = { M: "M", AM: "AM", N: "N", JOUR: "J" };
-const APP_VERSION = "v10.313 — 09/12/2026";
+const APP_VERSION = "v10.314 — 14/12/2026";
 const BATT = { set: null, pret: false };
 function Battement() { const s = useState(0); BATT.set = s[1]; return null; }
 function viderEffets() {
@@ -4033,7 +4033,8 @@ function GardeView({ onCellHistory = null, isVac = null, outils = false, noNav =
     const hasGardeAlready = (y2, m2, d2) => {
         const slot = gardeSlotDe(y2, m2, d2);
         const dm = plan[sk(y2, m2, d2, slot)] || {};
-        return Object.keys(dm).some(mid => cellHasAny(dm[mid], ["GARDE"]));
+        const ids = new Set((medecins || []).map(m => String(m.id)));
+        return Object.keys(dm).some(mid => ids.has(String(mid)) && cellHasAny(dm[mid], ["GARDE"]));
     };
     const isAbsFor = (medId, y2, m2, d2) => {
         const es = [...(getEntry ? [] : []),];
