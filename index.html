@@ -1624,7 +1624,7 @@ const JOURSC = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
 const JOURSL = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
 const SLOTL = { M: "Matin", AM: "Après-midi", N: "Nuit", JOUR: "Journée" };
 const SLOTS = { M: "M", AM: "AM", N: "N", JOUR: "J" };
-const APP_VERSION = "v10.321 — 28/12/2026";
+const APP_VERSION = "v10.322 — 29/12/2026";
 const BATT = { set: null, pret: false };
 function Battement() { const s = useState(0); BATT.set = s[1]; return null; }
 function viderEffets() {
@@ -4116,6 +4116,8 @@ function GardeView({ onCellHistory = null, isVac = null, outils = false, noNav =
                 return false;
             if (inTourWeek(m.id, nx.getFullYear(), nx.getMonth(), nx.getDate()))
                 return false;
+            if (!isWE(nx.getFullYear(), nx.getMonth(), nx.getDate()) && ["M", "AM"].some(sl => cellHasAny((plan[sk(nx.getFullYear(), nx.getMonth(), nx.getDate(), sl)] || {})[m.id], ["TOUR_USIC", "TOUR_HC"])))
+                return false;
             if (((gardeAvoid || {})[dKey(y2, m2, d2)] || {})[m.id])
                 return false;
             return true;
@@ -4260,6 +4262,7 @@ function GardeView({ onCellHistory = null, isVac = null, outils = false, noNav =
             if (best.score === 0)
                 break;
         }
+        gesteFini();
         setPlan(p => {
             let next = Object.assign({}, p);
             Object.keys(best.assign).forEach(dk4 => {
@@ -6100,7 +6103,7 @@ function TourJournal({ jrn, medecins, setBuild, perKey, onPrevenir, peut, pushMe
             React.createElement("div", { style: { fontSize: 11 } }, x.l.map((e, i2) => React.createElement("div", { key: i2, style: { color: e.s > 0 ? "#3fb950" : "#f85149", fontWeight: 700 } }, ligne(e))))))),
         React.createElement("div", { style: { fontSize: 10, color: "var(--txt3)", marginTop: 6 } }, "Rien n'est envoy\u00E9 tant que vous n'appuyez pas : un aller-retour sur la m\u00EAme semaine s'annule de lui-m\u00EAme."));
 }
-function TourTab({ isVac = null, noNav = false, specColors = null, tourMins, tourMinsHard, tourAvoid, tourWish, applyTPForWeek, cleanTPForWeek, clearWeekActivities, reapplyPTWeek, purgeTourExtras, plan, tourDerog, tourPtOte, setTourPtOte, lastReport, setLastReport, tourCfg, setTourCfg, year: tourYear, month: tourMonth, setYear: setTourYear, setMonth: setTourMonth, tourMed, setTourMed, tourHist, tourHistDeb, intCfg = null, medecins, getEntries, isEdit: isEditIn, edReel, build, secrDif, darkMode, setDarkMode, planningType, setPlan, allDays, toast, vRef, vToast, actes = null, onDaySwap = null, setBuild = null, pushMeds = null, onPrevenir = null }) {
+function TourTab({ relireTP, isVac = null, noNav = false, specColors = null, tourMins, tourMinsHard, tourAvoid, tourWish, applyTPForWeek, cleanTPForWeek, clearWeekActivities, reapplyPTWeek, purgeTourExtras, plan, tourDerog, tourPtOte, setTourPtOte, lastReport, setLastReport, tourCfg, setTourCfg, year: tourYear, month: tourMonth, setYear: setTourYear, setMonth: setTourMonth, tourMed, setTourMed, tourHist, tourHistDeb, intCfg = null, medecins, getEntries, isEdit: isEditIn, edReel, build, secrDif, darkMode, setDarkMode, planningType, setPlan, allDays, toast, vRef, vToast, actes = null, onDaySwap = null, setBuild = null, pushMeds = null, onPrevenir = null }) {
     const _pT0 = perStart(tourYear, tourMonth);
     const _tFut = (() => { const t = new Date(); const p0 = perStart(t.getFullYear(), t.getMonth()); return _pT0.sy * 12 + _pT0.sm > p0.sy * 12 + p0.sm; })();
     const _interOuvert = !_tFut || !!((((build || {})[_pT0.sy + "_" + _pT0.sm] || {}).derog || {}).inter) || !!((secrDif || {})[perIdOf(_pT0.sy, _pT0.sm)]);
@@ -6144,6 +6147,8 @@ function TourTab({ isVac = null, noNav = false, specColors = null, tourMins, tou
         curN[unit] = [...(curN[unit] || []), m.id];
         if (unit === "USIC" && m.partTime)
             setTimeout(() => applyTPForWeek(m.id, w.key, { [w.key]: curN }), 60);
+        if (m.statut === "junior" && relireTP)
+            setTimeout(() => relireTP([w.key], { [w.key]: curN }), 130);
     };
     const tourRetire = (m, w, unit) => {
         if (!wChk(w.key))
@@ -6153,6 +6158,11 @@ function TourTab({ isVac = null, noNav = false, specColors = null, tourMins, tou
         if (unit === "USIC" && m.partTime)
             cleanTPForWeek(m.id, w.key);
         setTimeout(() => reapplyPTWeek(m.id, w.key), 60);
+        if (m.statut === "junior" && relireTP) {
+            const cR = Object.assign({}, (tourMed[w.key] || { HC: [], USIC: [] }));
+            cR[unit] = (cR[unit] || []).filter(x => x !== m.id);
+            setTimeout(() => relireTP([w.key], { [w.key]: cR }), 130);
+        }
     };
     const tourChange = (m, w, from, to) => {
         if (!wChk(w.key))
@@ -6359,17 +6369,25 @@ function TourTab({ isVac = null, noNav = false, specColors = null, tourMins, tou
         }
         histGeste();
         const mS2 = medecins.find(m => m.id === swapSrcMed), mD2 = medecins.find(m => m.id === swapDstMed);
+        const nT = {};
+        [swapSrcKey, swapDstKey].forEach(k => { const w0 = tourMed[k] || {}; nT[k] = { HC: [...(w0.HC || [])], USIC: [...(w0.USIC || [])] }; });
+        nT[swapSrcKey][uSrc] = nT[swapSrcKey][uSrc].filter(x => x !== swapSrcMed);
+        nT[swapDstKey][uDst] = nT[swapDstKey][uDst].filter(x => x !== swapDstMed);
+        nT[swapSrcKey][uSrc].push(swapDstMed);
+        nT[swapDstKey][uDst].push(swapSrcMed);
+        if (relireTP && swapSrcKey !== swapDstKey && [mS2, mD2].some(m => m && m.statut === "junior"))
+            setTimeout(() => relireTP([swapSrcKey, swapDstKey], nT), 180);
         if (mS2 && mS2.partTime) {
             if (uSrc === "USIC")
                 cleanTPForWeek(swapSrcMed, swapSrcKey);
             if (uDst === "USIC")
-                setTimeout(() => applyTPForWeek(swapSrcMed, swapDstKey), 100);
+                setTimeout(() => applyTPForWeek(swapSrcMed, swapDstKey, nT), 100);
         }
         if (mD2 && mD2.partTime) {
             if (uDst === "USIC")
                 cleanTPForWeek(swapDstMed, swapDstKey);
             if (uSrc === "USIC")
-                setTimeout(() => applyTPForWeek(swapDstMed, swapSrcKey), 100);
+                setTimeout(() => applyTPForWeek(swapDstMed, swapSrcKey, nT), 100);
         }
         const iS = (medecins.find(m => m.id === swapSrcMed) || {}).init, iD = (medecins.find(m => m.id === swapDstMed) || {}).init;
         toast("Échange effectué : " + iS + " ⇄ " + iD, "info");
@@ -11064,7 +11082,35 @@ function djTuileTxt(m, intCfg) {
     return intSemLabel(s.deb) + " : " + (djPourvu(x) ? (djNom(x) + " (" + djInit(x) + ")") : "aucun nom saisi");
 }
 let HIST_GESTE = { fin: 0 };
-function histGeste(ms) { HIST_GESTE.fin = Date.now() + (ms || 700); }
+function gesteFini() { if (INACT.actif && !FERME.on)
+    INACT.der = INACT.now(); }
+function histGeste(ms) { HIST_GESTE.fin = Date.now() + (ms || 700); gesteFini(); }
+function recuGarde(avantS, inc) {
+    return cur => {
+        if (!avantS || GEL.on || !peutEcrire() || !cur || typeof cur !== "object")
+            return inc;
+        let av = null;
+        try {
+            av = JSON.parse(JSON.parse(avantS));
+        }
+        catch (e) {
+            return inc;
+        }
+        if (!av || typeof av !== "object" || Array.isArray(av) || Array.isArray(cur) || !inc || typeof inc !== "object")
+            return inc;
+        const out = Object.assign({}, inc);
+        let ch = false;
+        const ks = {};
+        Object.keys(cur).forEach(k => { ks[k] = 1; });
+        Object.keys(av).forEach(k => { ks[k] = 1; });
+        Object.keys(ks).forEach(k => { if (JSON.stringify(cur[k]) === JSON.stringify(av[k]))
+            return; ch = true; if (cur[k] === undefined)
+            delete out[k];
+        else
+            out[k] = cur[k]; });
+        return ch ? out : inc;
+    };
+}
 let DJ_SEMS = [];
 const TG_W = 66;
 const TG_MIN = 44;
@@ -14749,7 +14795,7 @@ function CardioPlanning() {
                         Promise.resolve(setDoc(PLANNING_DOC, { planningTypeV2: legacyPT }, { merge: true })).catch(e => console.log("migration PT:", e));
                 }
                 {
-                    const resend = {};
+                    const resend = {}, avantF = {};
                     const data = (() => {
                         const o = {};
                         Object.keys(data0).forEach(k => {
@@ -14767,6 +14813,7 @@ function CardioPlanning() {
                                     return;
                             }
                             o[k] = data0[k];
+                            avantF[k] = fieldSync.current[k];
                             fieldSync.current[k] = inc;
                         });
                         return o;
@@ -14955,7 +15002,7 @@ function CardioPlanning() {
                         setTourCfg(JSON.parse(data.tourCfg));
                     if (data.build) {
                         try {
-                            setBuild(JSON.parse(data.build) || {});
+                            setBuild(recuGarde(avantF.build, JSON.parse(data.build) || {}));
                         }
                         catch (e) { }
                     }
@@ -14969,7 +15016,7 @@ function CardioPlanning() {
                         setGardeWish(JSON.parse(data.gardeWish));
                     if (data.secrNotif) {
                         try {
-                            setSecrNotif(JSON.parse(data.secrNotif) || {});
+                            setSecrNotif(recuGarde(avantF.secrNotif, JSON.parse(data.secrNotif) || {}));
                         }
                         catch (e) { }
                     }
@@ -14996,9 +15043,9 @@ function CardioPlanning() {
                     if (data.csActsGlobal)
                         setCsActsGlobal(JSON.parse(data.csActsGlobal));
                     if (data.tourDerog)
-                        setTourDerog(JSON.parse(data.tourDerog));
+                        setTourDerog(recuGarde(avantF.tourDerog, JSON.parse(data.tourDerog)));
                     if (data.tourPtOte)
-                        setTourPtOte(JSON.parse(data.tourPtOte));
+                        setTourPtOte(recuGarde(avantF.tourPtOte, JSON.parse(data.tourPtOte)));
                     if (data.tourHist)
                         setTourHist(JSON.parse(data.tourHist));
                     if (data.tourHistDeb)
@@ -15725,18 +15772,29 @@ function CardioPlanning() {
                 }
             });
         });
-        const newDerog = {}, planPatch = {}, choices = [];
+        const newDerog = {}, planPatch = {}, choices = [], otes = [];
         weekList.forEach(weekKey => {
             const [wy2, wm2, wd2] = weekKey.split("-").map(Number);
             offDows.forEach(dw2 => {
                 const dt = new Date(wy2, wm2, wd2 + (dw2 - 1));
                 const dy = dt.getFullYear(), dm3 = dt.getMonth(), dd = dt.getDate();
+                if (isWE(dy, dm3, dd))
+                    return;
                 const dk2 = dKey(dy, dm3, dd);
                 newDerog[dk2] = medId;
                 ["M", "AM"].forEach(sl => { planPatch[sk(dy, dm3, dd, sl)] = planPatch[sk(dy, dm3, dd, sl)] || {}; planPatch[sk(dy, dm3, dd, sl)][medId] = { acteId: "TP", salle: null, pt: 1 }; });
                 const wmW = (tourNeuf && tourNeuf[weekKey]) || tourC[weekKey] || { HC: [], USIC: [] };
                 const busyIds = [...(wmW.HC || []), ...(wmW.USIC || [])];
-                const dejaLa = juniors.find(j => ["M", "AM"].every(sl => { const e = cellEs((planC[sk(dy, dm3, dd, sl)] || {})[j.id]).find(x => x && x.acteId === "TOUR_USIC"); return e && String(e.tpDe) === String(medId); }));
+                juniors.forEach(j => {
+                    if (!busyIds.includes(j.id))
+                        return;
+                    ["M", "AM"].forEach(sl => {
+                        const k3 = sk(dy, dm3, dd, sl);
+                        if (cellEs((planC[k3] || {})[j.id]).some(x => x && x.acteId === "TOUR_USIC" && String(x.tpDe) === String(medId)))
+                            otes.push([k3, j.id]);
+                    });
+                });
+                const dejaLa = juniors.find(j => !busyIds.includes(j.id) && ["M", "AM"].every(sl => { const e = cellEs((planC[sk(dy, dm3, dd, sl)] || {})[j.id]).find(x => x && x.acteId === "TOUR_USIC"); return e && String(e.tpDe) === String(medId); }));
                 if (dejaLa) {
                     return;
                 }
@@ -15767,19 +15825,47 @@ function CardioPlanning() {
             Object.keys(newDerog).forEach(dk2 => { n[dk2] = Object.assign(Object.assign({}, (n[dk2] || {})), { [newDerog[dk2]]: true }); });
             return n;
         });
+        const fO = o => { otes.forEach(([k, mid]) => { if (!o[k] || !o[k][mid])
+            return; const dm4 = Object.assign({}, o[k]); const r = cellDrop(dm4[mid], ["TOUR_USIC"]); if (r)
+            dm4[mid] = r;
+        else
+            delete dm4[mid]; o[k] = dm4; }); return o; };
         {
-            const nx = Object.assign({}, planC);
+            const nx = fO(Object.assign({}, planC));
             Object.keys(planPatch).forEach(k => { nx[k] = Object.assign(Object.assign({}, (nx[k] || {})), planPatch[k]); });
             planRef.current = nx;
         }
         setPlan(p => {
-            let next = Object.assign({}, p);
+            let next = fO(Object.assign({}, p));
             Object.keys(planPatch).forEach(k => { next[k] = Object.assign(Object.assign({}, (next[k] || {})), planPatch[k]); });
             return next;
         });
         if (choices.length > 0)
             toast("Temps partiel USIC : " + choices.join(" · "), "info");
     }, [medecins]);
+    const relireTP = useCallback((weekKeys, tourNeuf) => {
+        weekKeys.forEach(wk => {
+            const w = (tourNeuf || {})[wk] || (tourMedRef.current || {})[wk] || {}, eq = [...(w.HC || []), ...(w.USIC || [])].map(String);
+            const [wy, wm, wd] = wk.split("-").map(Number);
+            (w.USIC || []).forEach(mid => {
+                const med = medecins.find(m => String(m.id) === String(mid));
+                if (!med || !med.partTime)
+                    return;
+                const aRevoir = [1, 2, 3, 4, 5].some(dw => {
+                    if ((med.workDays || {})[String(dw)] !== false)
+                        return false;
+                    const t = new Date(wy, wm, wd + dw - 1), y = t.getFullYear(), m = t.getMonth(), d = t.getDate();
+                    if (!((tourDerogRef.current || {})[dKey(y, m, d)] || {})[mid])
+                        return false;
+                    const dm = (planRef.current || {})[sk(y, m, d, "M")] || {};
+                    const qui = Object.keys(dm).filter(x => cellEs(dm[x]).some(e => e && e.acteId === "TOUR_USIC" && (e.tpDe === undefined || e.tpDe === null || String(e.tpDe) === String(mid))));
+                    return !qui.length || qui.some(x => eq.includes(String(x)));
+                });
+                if (aRevoir)
+                    applyTPForWeek(med.id, wk, tourNeuf);
+            });
+        });
+    }, [medecins, applyTPForWeek]);
     const cleanTPForWeek = useCallback((medId, weekKey) => {
         const med = medecins.find(m => m.id === medId);
         if (!med || !med.partTime)
@@ -19342,7 +19428,7 @@ function CardioPlanning() {
             return;
         Promise.resolve(window.firebaseSetDoc(PLANNING_DOC, avecTampon({ appVer: APP_VERSION }), { merge: true })).then(() => { VER_STALE.on = false; setStale(false); toast("Version rétablie : " + APP_VERSION, "info"); }).catch(() => toast("Échec du rétablissement", "warn"));
     };
-    const tourProps = { isVac, medecins: medsAff, specColors, tourMins, tourMinsHard, tourAvoid, tourWish, applyTPForWeek, cleanTPForWeek, clearWeekActivities, reapplyPTWeek, purgeTourExtras, plan, tourDerog, tourPtOte, setTourPtOte, lastReport: tourReport, setLastReport: setTourReport, tourCfg, setTourCfg, year: tourYear, month: tourMonth, setYear: setTourYear, setMonth: setTourMonth, tourMed, setTourMed, tourHist, tourHistDeb, intCfg, getEntries, isEdit: isEdit || (isInterEdit && !isAttEdit), edReel: isEdit, build, secrDif: secrCfg.dif || {}, darkMode, setDarkMode, planningType, setPlan, allDays, toast, vRef, vToast, actes, setBuild, onPrevenir: annPrevenir, pushMeds, onDaySwap: (medId, y2, m2, d2) => { setMData({ medId, y: y2, m: m2, d: d2, fromTour: true }); setModal("daySwap"); } };
+    const tourProps = { relireTP, isVac, medecins: medsAff, specColors, tourMins, tourMinsHard, tourAvoid, tourWish, applyTPForWeek, cleanTPForWeek, clearWeekActivities, reapplyPTWeek, purgeTourExtras, plan, tourDerog, tourPtOte, setTourPtOte, lastReport: tourReport, setLastReport: setTourReport, tourCfg, setTourCfg, year: tourYear, month: tourMonth, setYear: setTourYear, setMonth: setTourMonth, tourMed, setTourMed, tourHist, tourHistDeb, intCfg, getEntries, isEdit: isEdit || (isInterEdit && !isAttEdit), edReel: isEdit, build, secrDif: secrCfg.dif || {}, darkMode, setDarkMode, planningType, setPlan, allDays, toast, vRef, vToast, actes, setBuild, onPrevenir: annPrevenir, pushMeds, onDaySwap: (medId, y2, m2, d2) => { setMData({ medId, y: y2, m: m2, d: d2, fromTour: true }); setModal("daySwap"); } };
     const gardeProps = { onCellHistory: histOk ? openCellHistory : null, isVac, onRemoveGarde: removeGardeDay, printWk, onPrint: () => setModal("print"), year, month, prevM, nextM, medecins: medsAff, getEntry, allDays, isEdit, applyGarde, isMedAvailable, plan, setPlan, darkMode, setDarkMode, showFull, setShowFull, viewPeriod, allDays4, setViewPeriod, tourMed, gardeAvoid, gardeWish, toast };
     return (React.createElement("div", { "data-appli": "1", style: Object.assign(Object.assign({}, S.app), { minHeight: hautMin() }) },
         React.createElement("style", null, setFoldCSS() + `@import url('https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
